@@ -73,6 +73,10 @@ export const CODEX_SHA256: Readonly<
 		arm64: "775a564ea8a15a2959cd2bd5c5540ded68e35af2aa246f7d7e3e87b7a530aaae",
 		x64: "34a6e122ce6ce810f3f4dda43592d8f294f0722aa836809f2ed320b7b19b04a6",
 	},
+	"0.142.2": {
+		arm64: "85f5e70784dc66e7df7823e69bea1b04e074bc5b49d7a80fe0b56049a2128047",
+		x64: "11af16d06f653edf22db6672a85a4f476f164b625e335e5d043b5e9346fb4f6c",
+	},
 };
 
 export const CLAUDE_CODE_SHA256: Readonly<
@@ -122,6 +126,10 @@ export const OPENCODE_SHA256: Readonly<
 	"1.17.10": {
 		arm64: "8837811a5bb35b9a52bfe6e943f7881b95bcfa4a7444a5292181fb651ef9f18e",
 		x64: "48242614bb5b551bc854f8eff2992cd808c11be7454544c4e69e7a2dbd0f637a",
+	},
+	"1.17.11": {
+		arm64: "77e58d109987351dc0283c7c2df561328c8c9a42af99a529dd016be8da9e56f5",
+		x64: "ed5ea40abc3af12d885f6055ddaadd87028c1ad3c1f42faf38de5d69a06c8876",
 	},
 };
 
