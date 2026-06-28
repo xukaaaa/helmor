@@ -45,6 +45,17 @@ pub enum UiMutationEvent {
     SessionTurnPersisted {
         session_id: String,
     },
+    /// A rewind landed for this session — the conversation was forked to a new
+    /// provider session id (conversation/both modes) and/or files were
+    /// reverted to a checkpoint (files/both modes). The Rust `rewind_agent`
+    /// command fires this after swapping `provider_session_id` in the DB.
+    /// Frontends invalidate the session thread (active refetch — rewind is
+    /// user-initiated, no live dispatcher snapshot to clobber) and the
+    /// workspace session list (the row's provider session id changed).
+    SessionRewound {
+        session_id: String,
+        workspace_id: String,
+    },
     WorkspaceFilesChanged {
         workspace_id: String,
     },
@@ -187,6 +198,10 @@ mod tests {
             UiMutationEvent::SessionTurnPersisted {
                 session_id: "s".into(),
             },
+            UiMutationEvent::SessionRewound {
+                session_id: "s".into(),
+                workspace_id: "w".into(),
+            },
             UiMutationEvent::WorkspaceFilesChanged {
                 workspace_id: "w".into(),
             },
@@ -273,6 +288,20 @@ mod tests {
         assert_eq!(json["type"], "sessionTurnPersisted");
         assert_eq!(json["sessionId"], "abc");
         assert!(json.get("session_id").is_none());
+    }
+
+    #[test]
+    fn session_rewound_uses_camel_case_type_and_fields() {
+        let event = UiMutationEvent::SessionRewound {
+            session_id: "s1".into(),
+            workspace_id: "w1".into(),
+        };
+        let json = serde_json::to_value(&event).unwrap();
+        assert_eq!(json["type"], "sessionRewound");
+        assert_eq!(json["sessionId"], "s1");
+        assert_eq!(json["workspaceId"], "w1");
+        assert!(json.get("session_id").is_none());
+        assert!(json.get("workspace_id").is_none());
     }
 
     #[test]

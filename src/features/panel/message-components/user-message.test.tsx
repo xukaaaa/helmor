@@ -1,4 +1,6 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ThreadMessageLike } from "@/lib/api";
 import { consumeAnchoredToggle, resetAnchoredToggle } from "./anchored-toggle";
@@ -21,6 +23,18 @@ const PASTE_BODY = [
 
 function makeMessage(parts: ThreadMessageLike["content"]): ThreadMessageLike {
 	return { id: "user-1", role: "user", content: parts };
+}
+
+function wrapQueryClient(node: ReactNode) {
+	return (
+		<QueryClientProvider
+			client={
+				new QueryClient({ defaultOptions: { queries: { retry: false } } })
+			}
+		>
+			{node}
+		</QueryClientProvider>
+	);
 }
 
 describe("ChatUserMessage pasted-text tags", () => {
@@ -229,5 +243,42 @@ describe("ChatUserMessage line clamp", () => {
 			delete (HTMLElement.prototype as { getBoundingClientRect?: unknown })
 				.getBoundingClientRect;
 		}
+	});
+});
+
+describe("ChatUserMessage rewind menu", () => {
+	function textMessage(): ThreadMessageLike {
+		return makeMessage([{ type: "text", id: "t0", text: "rewind me" }]);
+	}
+
+	it("renders the rewind trigger for a claude session", () => {
+		render(
+			wrapQueryClient(
+				<ChatUserMessage
+					message={textMessage()}
+					sessionId="s1"
+					provider="claude"
+				/>,
+			),
+		);
+		expect(screen.getByTestId("rewind-menu-trigger")).toBeInTheDocument();
+	});
+
+	it("does not render the rewind trigger for a codex session", () => {
+		render(
+			wrapQueryClient(
+				<ChatUserMessage
+					message={textMessage()}
+					sessionId="s1"
+					provider="codex"
+				/>,
+			),
+		);
+		expect(screen.queryByTestId("rewind-menu-trigger")).toBeNull();
+	});
+
+	it("does not render the rewind trigger when provider/sessionId are absent", () => {
+		render(<ChatUserMessage message={textMessage()} />);
+		expect(screen.queryByTestId("rewind-menu-trigger")).toBeNull();
 	});
 });

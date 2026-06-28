@@ -2,6 +2,7 @@ import { ChevronDown, Tag } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { FileMentionBadge } from "@/components/file-mention-badge";
 import { InlineBadge } from "@/components/inline-badge";
+import { RewindMenuContainer } from "@/features/rewind/rewind-menu";
 import type { MessagePart } from "@/lib/api";
 import {
 	buildComposerPreviewLabel,
@@ -49,7 +50,15 @@ function PastedTextBadge({ text }: { text: string }) {
 	);
 }
 
-export function ChatUserMessage({ message }: { message: RenderedMessage }) {
+export function ChatUserMessage({
+	message,
+	sessionId,
+	provider,
+}: {
+	message: RenderedMessage;
+	sessionId?: string;
+	provider?: string | null;
+}) {
 	const parts = message.content as MessagePart[];
 	const { t } = useI18n();
 	const { settings } = useSettings();
@@ -202,6 +211,13 @@ export function ChatUserMessage({ message }: { message: RenderedMessage }) {
 					)}
 				</div>
 				<div className="pointer-events-none absolute right-1 bottom-0 flex items-center justify-end opacity-0 group-hover/user:pointer-events-auto group-hover/user:opacity-100 group-focus-within/user:pointer-events-auto group-focus-within/user:opacity-100">
+					{sessionId && provider && message.id ? (
+						<RewindMenuContainer
+							sessionId={sessionId}
+							messageId={message.id}
+							provider={provider}
+						/>
+					) : null}
 					<CopyMessageButton
 						message={message}
 						className="size-5 shrink-0 text-muted-foreground/28 hover:text-muted-foreground"

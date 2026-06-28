@@ -8,9 +8,11 @@ import { createRequire } from "node:module";
 import { basename, dirname, extname, join } from "node:path";
 import {
 	type ElicitationResult,
+	forkSession,
 	type PermissionUpdate,
 	type Query,
 	query,
+	type RewindFilesResult,
 	type SDKMessage,
 	type SDKUserMessage,
 } from "@anthropic-ai/claude-agent-sdk";
@@ -32,11 +34,14 @@ import { prependLinkedDirectoriesContext } from "../linked-directories-context.j
 import { errorDetails, logger } from "../logger.js";
 import { listProviderModels, modelSupportsFastMode } from "../model-catalog.js";
 import { createPushable, type Pushable } from "../pushable-iterable.js";
+import { errorMessage } from "../request-parser.js";
 import type {
 	GenerateTitleOptions,
 	GetContextUsageParams,
 	ListSlashCommandsParams,
 	ProviderModelInfo,
+	RewindParams,
+	RewindResult,
 	SendMessageParams,
 	SessionManager,
 	SlashCommandInfo,
@@ -66,6 +71,9 @@ const SLASH_COMMANDS_TIMEOUT_MS = 20_000;
  * workspace. Aborting returns an error the UI surfaces as "no data yet".
  */
 const CONTEXT_USAGE_TIMEOUT_MS = 30_000;
+
+/** Rewind (forkSession / rewindFiles) — fork replays the prefix so allow headroom. */
+const REWIND_TIMEOUT_MS = 60_000;
 
 /**
  * Resolve the Claude Code native binary for `pathToClaudeCodeExecutable`.
@@ -467,6 +475,11 @@ export class ClaudeSessionManager implements SessionManager {
 				...(queryEnv ? { env: queryEnv } : {}),
 				model: model || undefined,
 				...(resume ? { resume } : {}),
+				// File checkpointing snapshots files before each edit so
+				// `rewindFiles` can restore them to a prior user message. Always
+				// on for Claude (rewind is Claude-only); the disk cost is
+				// bounded by the SDK's `cleanupPeriodDays` retention.
+				enableFileCheckpointing: true,
 				permissionMode: parsePermissionMode(permissionMode),
 				allowDangerouslySkipPermissions: true,
 				effort: parseEffort(effortLevel),
@@ -1244,6 +1257,171 @@ export class ClaudeSessionManager implements SessionManager {
 				throw new Error(
 					`getContextUsage timed out after ${CONTEXT_USAGE_TIMEOUT_MS}ms`,
 				);
+			}
+			throw err;
+		} finally {
+			clearTimeout(timeout);
+			resolveDone();
+			try {
+				abortController.abort();
+			} catch {
+				/* noop */
+			}
+			try {
+				q.close();
+			} catch {
+				/* noop */
+			}
+			await drain.catch(() => {});
+		}
+	}
+
+	/**
+	 * Rewind a Claude session to a prior user message.
+	 *
+	 * The host resolves TWO distinct Claude transcript uuids from the
+	 * session transcript (Helmor's own `user_prompt` rows carry no SDK
+	 * uuid) and passes them in `params`:
+	 *   - `userMessageId` — the target user-prompt message uuid.
+	 *   - `forkUpToMessageId` — the PREVIOUS turn's final assistant message
+	 *     uuid (re-send semantics).
+	 *
+	 *   - `conversation`: `forkSession` copies the transcript up to
+	 *     `forkUpToMessageId` into a new session file, dropping the target
+	 *     user message + its response. The host restores the dropped prompt
+	 *     to the composer. The fork carries NO file-history snapshots.
+	 *   - `files`: a transient resumed `Query` calls `rewindFiles` to restore
+	 *     files to their checkpoint at `userMessageId`. Requires the session's
+	 *     turns to have run with `enableFileCheckpointing` (always on above).
+	 *   - `both`: files first (on the original session), then fork — the
+	 *     order matters because the fork drops file history.
+	 *
+	 * `rewindFiles` reports `canRewind: false` when the target message has no
+	 * file checkpoint — most commonly because that turn didn't edit any files
+	 * (nothing to revert). This is NOT a hard failure: files are already in the
+	 * target state, so we skip the file stats + set a `warning` and let the
+	 * conversation fork (for `both`/`conversation`) still proceed. The
+	 * frontend surfaces the warning as a toast so the user knows files were a
+	 * no-op.
+	 */
+	async rewind(params: RewindParams): Promise<RewindResult> {
+		const { providerSessionId, userMessageId, forkUpToMessageId, mode } =
+			params;
+		let result: RewindResult = {};
+
+		if (mode === "files" || mode === "both") {
+			const files = await this.rewindFilesTransient(
+				providerSessionId,
+				userMessageId,
+				params,
+			);
+			if (!files.canRewind) {
+				// No checkpoint for this message — the turn didn't edit files
+				// (or predates checkpointing). Soft-skip: nothing to revert.
+				const warning =
+					files.error ??
+					`No file checkpoint for message ${userMessageId} — files unchanged`;
+				logger.info(`rewind files soft-skip: ${warning}`, {
+					providerSessionId,
+					userMessageId,
+				});
+				result = { warning };
+			} else {
+				result = {
+					filesChanged: files.filesChanged,
+					insertions: files.insertions,
+					deletions: files.deletions,
+				};
+			}
+		}
+
+		if (mode === "conversation" || mode === "both") {
+			// Re-send semantics: fork up to the PREVIOUS turn's final
+			// assistant message, dropping the target user message + its
+			// response. The host restores the dropped prompt text to the
+			// composer so the user can edit + re-send.
+			const fork = await forkSession(providerSessionId, {
+				upToMessageId: forkUpToMessageId,
+			});
+			result = { ...result, newSessionId: fork.sessionId };
+		}
+
+		return result;
+	}
+
+	/**
+	 * `rewindFiles` is a control call on a `Query` (same shape as
+	 * `getContextUsage`). Between turns there's no live query, so spawn a
+	 * transient resumed one with a parked prompt iterator (the CLI never
+	 * starts a turn), call `rewindFiles`, then tear down.
+	 */
+	private async rewindFilesTransient(
+		providerSessionId: string,
+		messageId: string,
+		params: RewindParams,
+	): Promise<RewindFilesResult> {
+		const abortController = new AbortController();
+		let resolveDone: () => void = () => undefined;
+		const donePromise = new Promise<void>((resolve) => {
+			resolveDone = resolve;
+		});
+		const promptIter: AsyncIterable<SDKUserMessage> =
+			(async function* (): AsyncGenerator<never> {
+				await donePromise;
+				yield* [];
+			})();
+
+		const proxyEnv = buildAgentProxyEnv(params.agentProxy);
+		const queryEnv = mergeQueryEnv(proxyEnv);
+		const q = query({
+			prompt: promptIter,
+			options: {
+				abortController,
+				pathToClaudeCodeExecutable: CLAUDE_BIN_PATH,
+				cwd: params.cwd || undefined,
+				resume: providerSessionId,
+				enableFileCheckpointing: true,
+				...(queryEnv ? { env: queryEnv } : {}),
+				permissionMode: "bypassPermissions",
+				allowDangerouslySkipPermissions: true,
+				includePartialMessages: false,
+				settingSources: ["user", "project", "local"],
+			},
+		});
+
+		const drain = (async () => {
+			try {
+				for await (const _ of q) {
+					void _;
+				}
+			} catch (err) {
+				if (!isAbortError(err)) {
+					logger.error("Claude rewindFiles drain failed", errorDetails(err));
+				}
+			}
+		})();
+
+		let timedOut = false;
+		const timeout = setTimeout(() => {
+			timedOut = true;
+			abortController.abort();
+		}, REWIND_TIMEOUT_MS);
+
+		try {
+			return await q.rewindFiles(messageId, { dryRun: false });
+		} catch (err) {
+			if (timedOut) {
+				throw new Error(`rewindFiles timed out after ${REWIND_TIMEOUT_MS}ms`);
+			}
+			// The SDK throws "No file checkpoint found for this message." for a
+			// turn that didn't edit files (nothing to revert) — it does NOT
+			// surface this as `{ canRewind: false }`. Convert it to the
+			// canRewind:false shape so the caller's soft-skip path handles it
+			// instead of failing the whole rewind (which would block the
+			// conversation fork in `both` mode).
+			const msg = errorMessage(err);
+			if (/no file checkpoint/i.test(msg)) {
+				return { canRewind: false, error: msg } satisfies RewindFilesResult;
 			}
 			throw err;
 		} finally {

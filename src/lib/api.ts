@@ -2300,6 +2300,11 @@ export type UiMutationEvent =
 	| { type: "sessionPlanChanged"; sessionId: string }
 	| { type: "sessionMessagesAppended"; sessionId: string }
 	| { type: "sessionTurnPersisted"; sessionId: string }
+	| {
+			type: "sessionRewound";
+			sessionId: string;
+			workspaceId: string;
+	  }
 	| { type: "workspaceFilesChanged"; workspaceId: string }
 	| { type: "workspaceGitStateChanged"; workspaceId: string }
 	| { type: "workspaceForgeChanged"; workspaceId: string }
@@ -3774,6 +3779,38 @@ export async function stopAgentStream(
 ): Promise<void> {
 	await invoke("stop_agent_stream", {
 		request: { sessionId, provider: provider ?? null },
+	});
+}
+
+export type RewindMode = "conversation" | "files" | "both";
+
+/**
+ * Result of a rewind operation.
+ * - `newSessionId`: present when the mode forks the conversation
+ *   (`conversation`/`both`) — the new Claude SDK session id the row now points
+ *   at. Absent for `files`-only (id unchanged).
+ * - File stats: present when the mode rewinds files (`files`/`both`).
+ */
+export type RewindAgentResult = {
+	newSessionId?: string | null;
+	filesChanged?: string[];
+	insertions?: number;
+	deletions?: number;
+	/** Set when files rewind was a soft no-op (no checkpoint for the message). */
+	warning?: string | null;
+};
+
+export async function rewindAgent(
+	sessionId: string,
+	messageId: string,
+	mode: RewindMode,
+): Promise<RewindAgentResult> {
+	return invoke<RewindAgentResult>("rewind_agent", {
+		request: {
+			sessionId,
+			messageId,
+			mode,
+		},
 	});
 }
 

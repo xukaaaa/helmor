@@ -82,6 +82,39 @@ export interface GetContextUsageParams {
 	readonly agentProxy?: AgentProxySettings;
 }
 
+export type RewindMode = "conversation" | "files" | "both";
+
+export interface RewindParams {
+	readonly providerSessionId: string;
+	/** Claude transcript uuid of the target user-prompt message — used by
+	 * `rewindFiles` (files/both). The Rust host resolves it from the
+	 * session transcript (Helmor's own `user_prompt` rows carry no SDK
+	 * uuid). Empty when the mode doesn't use files. */
+	readonly userMessageId: string;
+	/** Claude transcript uuid to fork up to — the PREVIOUS turn's final
+	 * assistant message uuid (re-send semantics: the target user message
+	 * is dropped, its text restored to the composer). Used by
+	 * `forkSession` (conversation/both). Empty when the mode doesn't use
+	 * conversation. */
+	readonly forkUpToMessageId: string;
+	readonly mode: RewindMode;
+	readonly cwd: string | undefined;
+	readonly agentProxy?: AgentProxySettings;
+}
+
+/**
+ * Result of a rewind. `newSessionId` is present for `conversation`/`both`
+ * (the forked session id); file stats are present for `files`/`both`.
+ */
+export interface RewindResult {
+	readonly newSessionId?: string;
+	readonly filesChanged?: string[];
+	readonly insertions?: number;
+	readonly deletions?: number;
+	/** Set when files rewind was a soft no-op (no checkpoint for the message). */
+	readonly warning?: string;
+}
+
 export interface GenerateTitleOptions {
 	readonly model?: string;
 	readonly claudeEnvironment?: Readonly<Record<string, string>>;

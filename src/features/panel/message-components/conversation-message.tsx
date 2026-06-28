@@ -31,11 +31,13 @@ function ConversationMessage({
 	message,
 	previousAssistantMessage,
 	sessionId,
+	provider,
 	itemIndex,
 }: {
 	message: RenderedMessage;
 	previousAssistantMessage?: RenderedMessage | null;
 	sessionId: string;
+	provider?: string | null;
 	itemIndex: number;
 }) {
 	const messageKey = message.id ?? `${message.role}:${itemIndex}`;
@@ -51,7 +53,11 @@ function ConversationMessage({
 		return (
 			<>
 				{renderProbe}
-				<ChatUserMessage message={message} />
+				<ChatUserMessage
+					message={message}
+					sessionId={sessionId}
+					provider={provider}
+				/>
 			</>
 		);
 	}
@@ -83,6 +89,7 @@ export const MemoConversationMessage = memo(
 			prev.message === next.message &&
 			prev.previousAssistantMessage === next.previousAssistantMessage &&
 			prev.sessionId === next.sessionId &&
+			prev.provider === next.provider &&
 			prev.itemIndex === next.itemIndex
 		);
 	},

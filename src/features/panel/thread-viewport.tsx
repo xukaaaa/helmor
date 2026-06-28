@@ -136,12 +136,14 @@ export function ActiveThreadViewport({
 	hasSession,
 	workspaceName = null,
 	pane,
+	agentType,
 	missingScriptTypes = [],
 	onInitializeScript,
 }: {
 	hasSession: boolean;
 	workspaceName?: string | null;
 	pane: PresentedSessionPane;
+	agentType?: string | null;
 	missingScriptTypes?: WorkspaceScriptType[];
 	onInitializeScript?: (scriptType: WorkspaceScriptType) => void;
 }) {
@@ -217,6 +219,7 @@ export function ActiveThreadViewport({
 					onInitializeScript={onInitializeScript}
 					paneWidth={paneWidth}
 					sessionId={pane.sessionId}
+					agentType={agentType}
 					sending={pane.sending}
 				/>
 			</div>
@@ -232,6 +235,7 @@ function ChatThread({
 	onInitializeScript,
 	paneWidth,
 	sessionId,
+	agentType,
 	sending,
 }: {
 	messages: ThreadMessageLike[];
@@ -241,6 +245,7 @@ function ChatThread({
 	onInitializeScript?: (scriptType: WorkspaceScriptType) => void;
 	paneWidth: number;
 	sessionId: string;
+	agentType?: string | null;
 	sending: boolean;
 }) {
 	const threadMessages = messages;
@@ -425,11 +430,12 @@ function ChatThread({
 					message={message}
 					previousAssistantMessage={previousAssistantMessage}
 					sessionId={sessionId}
+					provider={agentType}
 					itemIndex={index}
 				/>
 			);
 		},
-		[sessionId, threadMessages],
+		[sessionId, agentType, threadMessages],
 	);
 
 	return (

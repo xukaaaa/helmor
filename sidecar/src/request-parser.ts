@@ -10,6 +10,8 @@ import type {
 	GetContextUsageParams,
 	ListSlashCommandsParams,
 	Provider,
+	RewindMode,
+	RewindParams,
 	SendMessageParams,
 } from "./session-manager.js";
 
@@ -228,6 +230,36 @@ export function parseGetContextUsageParams(
 		helmorSessionId: requireString(params, "sessionId"),
 		providerSessionId: optionalString(params, "providerSessionId") ?? null,
 		model: requireString(params, "model"),
+		cwd: optionalString(params, "cwd"),
+		agentProxy: parseAgentProxySettings(params, "agentProxy"),
+	};
+}
+
+export function parseRewindParams(
+	params: Record<string, unknown>,
+): RewindParams {
+	const mode = requireString(params, "mode");
+	if (mode !== "conversation" && mode !== "files" && mode !== "both") {
+		throw new Error(
+			`rewind mode must be conversation | files | both, got ${mode}`,
+		);
+	}
+	// `userMessageId` (files) and `forkUpToMessageId` (conversation) are
+	// distinct Claude transcript uuids resolved by the Rust host. Each is
+	// required only for the modes that consume it; the other may be empty.
+	const userMessageId =
+		mode === "files" || mode === "both"
+			? requireString(params, "userMessageId")
+			: (optionalString(params, "userMessageId") ?? "");
+	const forkUpToMessageId =
+		mode === "conversation" || mode === "both"
+			? requireString(params, "forkUpToMessageId")
+			: (optionalString(params, "forkUpToMessageId") ?? "");
+	return {
+		providerSessionId: requireString(params, "providerSessionId"),
+		userMessageId,
+		forkUpToMessageId,
+		mode: mode as RewindMode,
 		cwd: optionalString(params, "cwd"),
 		agentProxy: parseAgentProxySettings(params, "agentProxy"),
 	};

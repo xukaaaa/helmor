@@ -55,6 +55,7 @@ const wireEmitter: SidecarEmitter = {
 	contextUsageUpdated: noop,
 	contextUsageResult: noop,
 	codexGoalUpdated: noop,
+	rewindResult: noop,
 };
 
 const core = new CursorCore();

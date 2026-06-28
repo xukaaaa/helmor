@@ -323,6 +323,41 @@ pub fn set_provider_session_id(session_id: &str, provider_session_id: &str) -> R
     Ok(())
 }
 
+/// Drop every `session_messages` row with `rowid >= from_rowid` — used after a
+/// conversation rewind fork to mirror the forked Claude transcript in Helmor's
+/// own message store (the fork drops the target prompt + everything after it;
+/// Helmor's rows are otherwise independent of the Claude transcript). The
+/// `from_rowid` is the target user-prompt row's rowid, so re-send semantics
+/// drop the prompt itself too (its text is restored to the composer by the
+/// frontend).
+pub fn truncate_session_messages_from(session_id: &str, from_rowid: i64) -> Result<()> {
+    let connection = db::write_conn()?;
+    connection
+        .execute(
+            "DELETE FROM session_messages WHERE session_id = ?1 AND rowid >= ?2",
+            (session_id, from_rowid),
+        )
+        .with_context(|| format!("Failed to truncate session_messages for session {session_id}"))?;
+    Ok(())
+}
+
+/// Clear `provider_session_id` (set to NULL) — used by first-turn conversation
+/// rewind (fresh-session semantics: the first prompt has nothing to fork back
+/// to, so drop it + start a new Claude session on the next send). The session
+/// row itself stays; only the provider pointer resets.
+pub fn clear_provider_session_id(session_id: &str) -> Result<()> {
+    let connection = db::write_conn()?;
+    connection
+        .execute(
+            "UPDATE sessions SET provider_session_id = NULL, updated_at = datetime('now') WHERE id = ?1",
+            [session_id],
+        )
+        .with_context(|| {
+            format!("Failed to clear provider_session_id for session {session_id}")
+        })?;
+    Ok(())
+}
+
 /// The workspace a session belongs to. Used by `helmor terminal-hook` to route
 /// its busy/idle signal to the right workspace.
 pub fn workspace_id_for_session(session_id: &str) -> Result<Option<String>> {

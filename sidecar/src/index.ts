@@ -29,6 +29,7 @@ import {
 	parseListSlashCommandsParams,
 	parseProvider,
 	parseRequest,
+	parseRewindParams,
 	parseSendMessageParams,
 	parseSteerSessionParams,
 	type RawRequest,
@@ -432,6 +433,27 @@ async function handleGetContextUsage(
 	}
 }
 
+async function handleRewindAgent(
+	id: string,
+	params: Record<string, unknown>,
+): Promise<void> {
+	try {
+		const rewindParams = parseRewindParams(params);
+		logger.debug(`[${id}] rewindAgent`, {
+			providerSessionId: rewindParams.providerSessionId,
+			userMessageId: rewindParams.userMessageId,
+			forkUpToMessageId: rewindParams.forkUpToMessageId,
+			mode: rewindParams.mode,
+		});
+		const result = await claudeManager.rewind(rewindParams);
+		emitter.rewindResult(id, result);
+	} catch (err) {
+		const msg = errorMessage(err);
+		logger.error(`[${id}] rewindAgent FAILED: ${msg}`, errorDetails(err));
+		emitter.error(id, msg);
+	}
+}
+
 /// Hot-push runtime config (Cursor API key). Restarting the sidecar
 /// would interrupt unrelated in-flight Claude/Codex turns.
 function handleUpdateConfig(id: string, params: Record<string, unknown>): void {
@@ -597,6 +619,9 @@ for await (const line of rl) {
 				break;
 			case "getContextUsage":
 				trackHandler(handleGetContextUsage(id, params));
+				break;
+			case "rewindAgent":
+				trackHandler(handleRewindAgent(id, params));
 				break;
 			case "stopSession":
 				await handleStopSession(id, params);

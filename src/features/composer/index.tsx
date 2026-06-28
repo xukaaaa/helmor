@@ -41,6 +41,7 @@ import {
 import type { PendingPermission } from "@/features/conversation/hooks/use-streaming";
 import type { PendingUserInput } from "@/features/conversation/pending-user-input";
 import { humanizeBranch } from "@/features/navigation/shared";
+import { COMPOSER_RESTORE_EVENT } from "@/features/rewind/use-rewind-agent-mutation";
 import { normalizeShortcutEvent } from "@/features/shortcuts/format";
 import { InlineShortcutDisplay } from "@/features/shortcuts/shortcut-display";
 import type {
@@ -90,7 +91,7 @@ import { TerminalDirectivePlugin } from "./editor/plugins/terminal-directive-plu
 import { ShimmerKeywordNode } from "./editor/shimmer-keyword-node";
 import { TerminalDirectiveNode } from "./editor/terminal-directive-node";
 import { $extractComposerContent } from "./editor/utils";
-import { $appendComposerInsertItems } from "./editor-ops";
+import { $appendComposerInsertItems, $setEditorContent } from "./editor-ops";
 import { FastModeLottieIcon } from "./fast-mode-lottie-icon";
 import { GoalReplaceConfirm } from "./goal-replace-confirm";
 import type { InputHistoryEntry } from "./input-history";
@@ -436,6 +437,34 @@ export const WorkspaceComposer = memo(function WorkspaceComposer({
 		const queued = consumeComposerPrefill(sessionId);
 		if (queued) apply(queued);
 		return subscribeComposerPrefill(sessionId, apply);
+	}, [sessionId]);
+
+	// Re-send semantics: after a conversation rewind, the rewind mutation hook
+	// dispatches `helmor:composer-restore` with the dropped prompt's text so
+	// the user can edit + re-send it. Only applies to this session's composer.
+	useEffect(() => {
+		if (!sessionId) return;
+		const handleRestore = (event: Event) => {
+			const detail = (event as CustomEvent<{ sessionId: string; text: string }>)
+				.detail;
+			if (!detail || detail.sessionId !== sessionId) return;
+			const editor = editorRef.current;
+			if (!editor) {
+				requestAnimationFrame(() =>
+					window.dispatchEvent(
+						new CustomEvent(COMPOSER_RESTORE_EVENT, { detail }),
+					),
+				);
+				return;
+			}
+			editor.update(() => {
+				$setEditorContent(detail.text, [], [], []);
+			});
+			editor.focus();
+		};
+		window.addEventListener(COMPOSER_RESTORE_EVENT, handleRestore);
+		return () =>
+			window.removeEventListener(COMPOSER_RESTORE_EVENT, handleRestore);
 	}, [sessionId]);
 	const selectedModel = useMemo(() => {
 		let byIdOnly: AgentModelOption | null = null;

@@ -265,6 +265,20 @@ pub async fn get_live_context_usage(
     agents::fetch_live_context_usage(&sidecar, request)
 }
 
+/// Rewind a Claude session to a prior user message. Aborts any in-flight
+/// stream, round-trips the sidecar `rewindAgent` RPC (forkSession for
+/// conversation, rewindFiles for files), swaps `provider_session_id` when
+/// the conversation forked, and broadcasts `SessionRewound`. Claude-only —
+/// the menu is provider-gated frontend-side.
+#[tauri::command]
+pub async fn rewind_agent(
+    app: tauri::AppHandle,
+    sidecar: tauri::State<'_, crate::sidecar::ManagedSidecar>,
+    request: agents::RewindAgentRequest,
+) -> CmdResult<agents::RewindAgentResult> {
+    agents::rewind_agent(&sidecar, &app, request).map_err(Into::into)
+}
+
 #[tauri::command]
 pub async fn mark_session_read(session_id: String) -> CmdResult<()> {
     run_blocking(move || sessions::mark_session_read(&session_id)).await

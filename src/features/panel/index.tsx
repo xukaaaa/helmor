@@ -206,6 +206,7 @@ export const WorkspacePanel = memo(function WorkspacePanel({
 							hasSession={!!selectedSession}
 							workspaceName={workspace?.directoryName ?? null}
 							pane={activePane}
+							agentType={selectedSession?.agentType ?? null}
 							missingScriptTypes={missingScriptTypes}
 							onInitializeScript={onInitializeScript}
 						/>

@@ -481,6 +481,9 @@ async fn dispatch(
         |         "resize_forge_cli_auth_terminal"
         |         "resize_repo_script"
         |         "reveal_path_in_finder"
+        // Rewind drives the Claude sidecar + reads the local Claude transcript
+        // file (`~/.claude/projects/...`) — neither exists on a phone browser.
+        |         "rewind_agent"
         |         "show_image_in_finder"
         // Quick-panel window management exists only on the desktop host.
         |         "toggle_quick_panel"

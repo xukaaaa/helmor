@@ -92,6 +92,38 @@ describe("useUiSyncBridge", () => {
 		});
 	});
 
+	it("invalidates the session thread + workspace session list on sessionRewound", async () => {
+		const queryClient = makeClient();
+		const invalidateQueries = vi.spyOn(queryClient, "invalidateQueries");
+
+		renderHook(() =>
+			useUiSyncBridge({
+				queryClient,
+				processPendingCliSends: vi.fn(),
+				reloadSettings: vi.fn(),
+			}),
+		);
+
+		act(() => {
+			capturedSubscription?.({
+				type: "sessionRewound",
+				sessionId: "session-1",
+				workspaceId: "workspace-1",
+			});
+		});
+
+		await waitFor(() => {
+			// The forked conversation swapped the session's provider id, so the
+			// thread + the workspace session list both need a refetch.
+			expect(invalidateQueries).toHaveBeenCalledWith({
+				queryKey: helmorQueryKeys.sessionMessages("session-1"),
+			});
+			expect(invalidateQueries).toHaveBeenCalledWith({
+				queryKey: helmorQueryKeys.workspaceSessions("workspace-1"),
+			});
+		});
+	});
+
 	it("replays pending CLI sends immediately instead of waiting for focus", async () => {
 		const queryClient = makeClient();
 		const processPendingCliSends = vi.fn();

@@ -201,6 +201,19 @@ export type CodexGoalUpdatedEvent = {
 	readonly goal: string | null;
 };
 
+// One-shot rewind result. `newSessionId` is set for conversation/both (the
+// forked session); file stats are set for files/both. Mirrors the
+// `contextUsageResult` control-event pattern.
+export type RewindResultEvent = {
+	readonly id: string;
+	readonly type: "rewindResult";
+	readonly newSessionId: string | null;
+	readonly filesChanged: string[] | null;
+	readonly insertions: number | null;
+	readonly deletions: number | null;
+	readonly warning: string | null;
+};
+
 export type SidecarControlEvent =
 	| ReadyEvent
 	| EndEvent
@@ -219,7 +232,8 @@ export type SidecarControlEvent =
 	| ModelsListedEvent
 	| ContextUsageUpdatedEvent
 	| ContextUsageResultEvent
-	| CodexGoalUpdatedEvent;
+	| CodexGoalUpdatedEvent
+	| RewindResultEvent;
 
 /**
  * Typed emitter for the sidecar's stdout protocol.
@@ -314,6 +328,16 @@ export interface SidecarEmitter {
 		meta: string | null,
 	): void;
 	contextUsageResult(requestId: string, meta: string): void;
+	rewindResult(
+		requestId: string,
+		result: {
+			newSessionId?: string;
+			filesChanged?: string[];
+			insertions?: number;
+			deletions?: number;
+			warning?: string;
+		},
+	): void;
 	codexGoalUpdated(
 		requestId: string,
 		sessionId: string,
@@ -424,6 +448,16 @@ export function createSidecarEmitter(
 			}),
 		contextUsageResult: (requestId, meta) =>
 			write({ id: requestId, type: "contextUsageResult", meta }),
+		rewindResult: (requestId, result) =>
+			write({
+				id: requestId,
+				type: "rewindResult",
+				newSessionId: result.newSessionId ?? null,
+				filesChanged: result.filesChanged ?? null,
+				insertions: result.insertions ?? null,
+				deletions: result.deletions ?? null,
+				warning: result.warning ?? null,
+			}),
 		codexGoalUpdated: (requestId, sessionId, goal) =>
 			write({
 				id: requestId,

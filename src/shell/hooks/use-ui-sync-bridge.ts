@@ -116,6 +116,22 @@ function handleUiMutation(
 			});
 			return;
 		}
+		case "sessionRewound": {
+			// A rewind forks the conversation (new provider session id) and/or
+			// reverts files. The thread must refetch against the new state, and
+			// the workspace session list refreshes because the row's provider
+			// session id changed. Unlike `sessionTurnPersisted`, this is a
+			// user-initiated action (not a streaming append), so an active
+			// refetch is correct — there is no live dispatcher snapshot to
+			// clobber (the rewind command aborts any in-flight stream first).
+			void queryClient.invalidateQueries({
+				queryKey: helmorQueryKeys.sessionMessages(event.sessionId),
+			});
+			void queryClient.invalidateQueries({
+				queryKey: helmorQueryKeys.workspaceSessions(event.workspaceId),
+			});
+			return;
+		}
 		case "workspaceFilesChanged":
 			void queryClient.invalidateQueries({
 				queryKey: helmorQueryKeys.workspaceGitActionStatus(event.workspaceId),

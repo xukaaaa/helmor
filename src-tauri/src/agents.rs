@@ -14,6 +14,7 @@ pub(crate) mod model_ref;
 mod persistence;
 pub mod provider_capabilities;
 mod queries;
+mod rewind;
 pub mod session_plan;
 mod slash_commands;
 pub(crate) mod streaming;
@@ -29,6 +30,7 @@ pub use self::queries::{
     GenerateSessionTitleResponse, GetLiveContextUsageRequest, ListSlashCommandsRequest,
     SlashCommandEntry, SlashCommandsResponse,
 };
+pub use self::rewind::{rewind_agent, RewindAgentRequest, RewindAgentResult};
 pub use self::slash_commands::SlashCommandCache;
 pub use self::streaming::{
     abort_all_active_streams_blocking, bridge_aborted_event, bridge_done_event, bridge_error_event,
